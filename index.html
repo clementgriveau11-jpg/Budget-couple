@@ -352,14 +352,14 @@ try{const v=localStorage.getItem(LS+'-view');if(v==='a'||v==='b'||v==='f')view=v
 setKind('rev');render();$('fWho').value=view==='b'?'b':'a';
 
 function goLocal(why){mode='local';loadLocal();$('foot').textContent=why||"Mode local : les données restent dans ce navigateur, sur cet appareil.";render()}
-let chan=null,curUser=null,mySlot='a';
+let chan=null,curUser=null,mySlot='a',seen=false;
 const showAuth=step=>{$('auth').hidden=!step;$('loginForm').hidden=step!=='login';$('hhForm').hidden=step!=='hh'};
 const say=(id,t,ok)=>{$(id).textContent=t||'';$(id).classList.toggle('ok',!!ok)};
 const frErr=e=>{const m=(e&&e.message)||'';if(/Invalid login/i.test(m))return'E-mail ou mot de passe incorrect.';if(/Email not confirmed/i.test(m))return"Confirmez d'abord votre e-mail (lien reçu par mail).";if(/already registered/i.test(m))return'Un compte existe déjà avec cet e-mail : connectez-vous.';if(/Password should be/i.test(m))return'Mot de passe trop court (6 caractères minimum).';if(/FULL/.test(m))return'Ce budget a déjà deux membres.';if(/NOT_FOUND|invalid input syntax/i.test(m))return'Code introuvable : vérifiez-le.';if(/ALREADY_MEMBER/.test(m))return'Vous faites déjà partie d\'un budget.';return m||'Une erreur est survenue.'};
 async function handleSession(session){
   const u=session?.user||null;
-  if((u?.id||null)===curUser&&(HH||!u))return;
-  curUser=u?.id||null;
+  if(seen&&(u?.id||null)===curUser&&(HH||!u))return;
+  seen=true;curUser=u?.id||null;
   if(chan){SB.removeChannel(chan);chan=null}
   if(!u){HH=null;tx=[];mode='loading';showAuth('login');render();return}
   const{data,error}=await SB.from('members').select('household_id,slot').eq('user_id',u.id).maybeSingle();
@@ -376,8 +376,8 @@ async function handleSession(session){
 }
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();say('lMsg','Connexion…',true);const{error}=await SB.auth.signInWithPassword({email:$('lEmail').value.trim(),password:$('lPass').value});if(error)say('lMsg',frErr(error));else say('lMsg','')});
 $('signup').addEventListener('click',async()=>{const email=$('lEmail').value.trim(),password=$('lPass').value;if(!email||password.length<6){say('lMsg','Saisissez un e-mail et un mot de passe de 6 caractères minimum.');return}say('lMsg','Création du compte…',true);const{data,error}=await SB.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});if(error)say('lMsg',frErr(error));else if(!data.session)say('lMsg','Compte créé : cliquez sur le lien reçu par e-mail, puis connectez-vous.',true)});
-$('hhCreate').addEventListener('click',async()=>{say('hMsg','Création…',true);const{error}=await SB.rpc('create_household');if(error){say('hMsg',frErr(error));return}curUser=null;handleSession((await SB.auth.getSession()).data.session)});
-$('hhForm').addEventListener('submit',async e=>{e.preventDefault();const code=$('hhJoinCode').value.trim();if(!code){say('hMsg','Collez le code reçu.');return}say('hMsg','Connexion au budget…',true);const{error}=await SB.rpc('join_household',{code});if(error){say('hMsg',frErr(error));return}try{localStorage.removeItem(LS+'-view')}catch(x){}curUser=null;handleSession((await SB.auth.getSession()).data.session)});
+$('hhCreate').addEventListener('click',async()=>{say('hMsg','Création…',true);const{error}=await SB.rpc('create_household');if(error){say('hMsg',frErr(error));return}seen=false;handleSession((await SB.auth.getSession()).data.session)});
+$('hhForm').addEventListener('submit',async e=>{e.preventDefault();const code=$('hhJoinCode').value.trim();if(!code){say('hMsg','Collez le code reçu.');return}say('hMsg','Connexion au budget…',true);const{error}=await SB.rpc('join_household',{code});if(error){say('hMsg',frErr(error));return}try{localStorage.removeItem(LS+'-view')}catch(x){}seen=false;handleSession((await SB.auth.getSession()).data.session)});
 const out=async()=>{$('cfgPanel').hidden=true;await SB.auth.signOut()};
 $('logout').addEventListener('click',out);$('logout2').addEventListener('click',out);
 $('hhCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(HH);toast('Code copié',null)}catch(e){$('hhCode').select()}});
